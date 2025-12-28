@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Sacramento de Pólvora</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+* {
+  touch-action: none;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(#0c0c0c, #000);
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+}
+
+canvas {
+  display: block;
+}
+
+button {
+  position: absolute;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: none;
+  font-size: 22px;
+  color: white;
+  background: rgba(255,255,255,0.12);
+  backdrop-filter: blur(6px);
+}
+
+#left { left: 20px; bottom: 20px; }
+#right { left: 100px; bottom: 20px; }
+#pray { right: 110px; bottom: 20px; }
+#shoot {
+  right: 20px;
+  bottom: 20px;
+  background: rgba(180,40,40,0.6);
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<button id="left">◀</button>
+<button id="right">▶</button>
+<button id="pray">✝</button>
+<button id="shoot">🔥</button>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let state = "intro";
+let timer = 0;
+let shake = 0;
+
+const player = {
+  x: 120,
+  y: canvas.height - 150,
+  w: 38,
+  h: 60,
+  faith: 100,
+  maxFaith: 100,
+  shooting: false
+};
+
+let demons = [];
+let particles = [];
+let kills = 0;
+
+function spawnDemon() {
+  demons.push({
+    x: canvas.width + 40,
+    y: canvas.height - 150,
+    w: 40,
+    h: 60,
+    speed: 2 + Math.random() * 2,
+    type: Math.random() > 0.5 ? "runner" : "crawler"
+  });
+}
+
+setInterval(() => {
+  if (state === "city") spawnDemon();
+}, 1600);
+
+// partículas
+function spawnParticles(x, y, color) {
+  for (let i = 0; i < 8; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 4,
+      vy: (Math.random() - 0.5) * 4,
+      life: 20,
+      color
+    });
+  }
+}
+
+function drawIntro() {
+  ctx.fillStyle = "#080808";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle = "#999";
+  ctx.font = "22px monospace";
+  ctx.fillText("O silêncio pesa como pecado.", 40, 80);
+  ctx.fillText("A fé é tudo que resta.", 40, 120);
+}
+
+function drawCity() {
+  ctx.save();
+  ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+
+  ctx.fillStyle = "#0a0a0a";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // chão
+  ctx.fillStyle = "#111";
+  ctx.fillRect(0, canvas.height - 80, canvas.width, 80);
+
+  // player
+  ctx.fillStyle = "#ddd";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // tiro
+  if (player.shooting) {
+    ctx.fillStyle = "gold";
+    ctx.fillRect(player.x + player.w, player.y + 25, 35, 8);
+  }
+
+  // demônios
+  demons.forEach(d => {
+    ctx.fillStyle = d.type === "runner" ? "#b22" : "#772222";
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+  });
+
+  ctx.restore();
+
+  // partículas
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, 3, 3);
+  });
+
+  // HUD
+  ctx.fillStyle = "white";
+  ctx.fillText("FÉ", 20, 25);
+  ctx.fillRect(20, 35, player.faith * 1.2, 8);
+  ctx.fillText("DEMÔNIOS: " + kills, 20, 65);
+}
+
+function update() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if (state === "intro") {
+    drawIntro();
+    timer++;
+    if (timer > 200) state = "city";
+  }
+
+  if (state === "city") {
+    drawCity();
+
+    demons.forEach((d, i) => {
+      d.x -= d.speed;
+
+      if (
+        player.shooting &&
+        d.x < player.x + player.w + 30 &&
+        d.x + d.w > player.x
+      ) {
+        spawnParticles(d.x, d.y, "orange");
+        demons.splice(i,1);
+        kills++;
+        shake = 6;
+        player.faith = Math.min(player.maxFaith, player.faith + 6);
+      }
+    });
+
+    shake *= 0.9;
+
+    if (player.faith > 0) player.faith -= 0.02;
+  }
+
+  particles.forEach((p,i)=>{
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    if(p.life<=0) particles.splice(i,1);
+  });
+
+  requestAnimationFrame(update);
+}
+
+// controles
+left.ontouchstart = () => player.x -= 25;
+right.ontouchstart = () => player.x += 25;
+
+shoot.ontouchstart = () => {
+  if (player.faith > 5) {
+    player.shooting = true;
+    shake = 8;
+    player.faith -= 5;
+    setTimeout(() =>
